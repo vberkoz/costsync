@@ -1,0 +1,16 @@
+{
+  "name": "costsync-frontend",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "npm run build:js && npm run build:css",
+    "build:js": "esbuild src/app.js --bundle --minify --sourcemap --outfile=dist/app.js --format=esm",
+    "build:css": "esbuild css/styles.css --bundle --minify --outfile=dist/styles.css --loader:.otf=file --loader:.svg=file --asset-names=fonts/[name]-[hash]",
+    "dev": "npm run dev:js & npm run dev:css",
+    "dev:js": "esbuild src/app.js --bundle --sourcemap --outfile=dist/app.js --format=esm --watch",
+    "dev:css": "esbuild css/styles.css --bundle --outfile=dist/styles.css --watch --loader:.otf=file --loader:.svg=file --asset-names=fonts/[name]-[hash]"
+  },
+  "devDependencies": {
+    "esbuild": "^0.20.0"
+  }
+}
