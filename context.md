@@ -4,10 +4,11 @@
 CostSync is an **offline-first Progressive Web App** for personal expense and income tracking. Users can:
 - Add/edit/delete cost entries with title, description, category, amount, and datetime
 - Mark entries as income or expense (checkbox toggles sign)
-- Filter costs by date
+- Filter costs by date with prev/next day navigation
 - Work offline - all data stored locally in IndexedDB
-- Auto-sync with AWS backend when online
-- Install as PWA on mobile/desktop
+- Auto-sync with AWS backend when online (with visual status indicator)
+- Manual sync via sync button in header
+- Install as PWA on mobile/desktop (instructions provided in-app)
 - Authenticate via AWS Cognito (email/password)
 
 **Live URL:** https://costsync.vberkoz.com
@@ -33,7 +34,7 @@ npm run dev            # Watch mode
 ### Deploy
 ```bash
 # Full deployment (from project root)
-./deploy.sh
+cd frontend && npm run build:css && aws s3 cp dist/styles.css s3://costsync-website-653268860643/dist/styles.css --profile basil && aws cloudfront create-invalidation --distribution-id EPPPG3ABVHHDO --paths "/dist/styles.css" --profile basil
 
 # Or manually:
 cd frontend
@@ -77,18 +78,19 @@ aws cloudfront create-invalidation --distribution-id EPPPG3ABVHHDO --paths "/*" 
 frontend/
 ├── src/
 │   ├── app.js              # Main app: auth pages, costs page, settings, event handlers
-│   ├── auth.js             # Cognito: signIn, signUp, confirmSignUp, signOut
-│   ├── api.js              # API client: syncCosts, getCosts
-│   ├── db.js               # IndexedDB: openDB, add, getAll, update, remove
-│   ├── sync.js             # Sync logic: queueOperation, bidirectionalSync
+│   ├── auth.js             # Cognito: signIn, signUp, confirmSignUp, signOut, getCurrentUser
+│   ├── api.js              # API client: syncCosts, getCosts (with optional since param)
+│   ├── db.js               # IndexedDB: openDB, add, getAll, get, update, remove
+│   ├── sync.js             # Sync logic: queueOperation, bidirectionalSync, status events
 │   └── components/
-│       ├── Layout.js       # Header + main + bottom nav wrapper
+│       ├── Layout.js       # Header (with sync button) + main + bottom nav wrapper
 │       ├── CostItem.js     # Cost list item with inline edit
 │       ├── Button.js       # Reusable button component
 │       └── Input.js        # Reusable input component
 ├── css/
 │   └── styles.css          # All styles (auth, costs, settings, design system)
-├── icons/                  # SVG icons: add, calendar, close, edit, money, settings, trash-can
+├── icons/                  # SVG icons: add, arrow-left, arrow-right, calendar, close,
+│                           # cloud--offline, edit, money, renew, settings, trash-can
 ├── fonts/                  # IBM Plex Sans: Regular, Medium, SemiBold (.otf files)
 ├── dist/                   # Build output (git ignored)
 ├── index.html              # Entry point, loads dist/app.js and dist/styles.css
@@ -102,11 +104,12 @@ frontend/
 ```
 lambda/
 └── sync/
-    ├── index.js            # Lambda handler: POST /sync (upload), GET /sync (download)
+    ├── index.js            # Lambda handler: POST /sync (upload), GET /sync (download with ?since param)
     └── package.json        # AWS SDK dependencies
 
 scripts/
-└── update-amounts.js       # DynamoDB migration script (convert amounts to negative)
+├── update-amounts.js       # DynamoDB migration script (convert amounts to negative)
+└── migrate-from-fintime.js # Migration script from FinTime app to CostSync
 ```
 
 ## Data Schema
@@ -143,7 +146,17 @@ scripts/
 {
   id: String,            // Primary key
   operation: String,     // 'create' | 'update' | 'delete'
-  data: Object          // Cost object
+  data: Object,          // Cost object
+  timestamp: Number,     // Queue timestamp
+  retries: Number        // Retry count
+}
+```
+
+**Store: syncMeta**
+```javascript
+{
+  id: String,            // Primary key (e.g., 'lastSyncTime')
+  value: Number          // Metadata value
 }
 ```
 
@@ -158,8 +171,8 @@ scripts/
 Navigation: `authPage` variable controls which form renders
 
 ### App Pages (header + bottom nav shown)
-1. **Costs** - Date filter, add button, cost list with inline edit
-2. **Settings** - User email display, logout button
+1. **Costs** - Date filter with prev/next day buttons, add button, cost list with inline edit, sync button in header
+2. **Settings** - User email display, install instructions, logout button
 
 Navigation: Bottom nav buttons toggle between pages
 
@@ -168,7 +181,9 @@ Navigation: Bottom nav buttons toggle between pages
 ### Layout (components/Layout.js)
 ```javascript
 Layout(content) // Returns HTML string
-// Structure: header (title, status, install btn) + main + bottom nav
+// Structure: header (title, sync button) + main + bottom nav
+// Sync button shows: "Synced" (green), "Syncing..." (blue), or "Offline" (gray)
+// Clicking sync button triggers manual sync
 ```
 
 ### CostItem (components/CostItem.js)
@@ -183,10 +198,14 @@ Development, Investing, Reserving, Service, Utilities, Charity, Health, Travel, 
 
 ### Icons (frontend/icons/)
 - add.svg - Plus icon for add button
+- arrow-left.svg - Left arrow for previous day navigation
+- arrow-right.svg - Right arrow for next day navigation
 - calendar.svg - Calendar icon for date pickers
 - close.svg - X icon (unused currently)
+- cloud--offline.svg - Cloud offline icon for sync status
 - edit.svg - Pencil icon for edit button
 - money.svg - Dollar icon for costs nav
+- renew.svg - Refresh/sync icon for sync button
 - settings.svg - Gear icon for settings nav
 - trash-can.svg - Trash icon for delete button
 
@@ -250,7 +269,8 @@ Upload local costs to backend
       "description": "Weekly shopping",
       "category": "Food",
       "amount": -50.00,
-      "timestamp": 1234567890000
+      "timestamp": 1234567890000,
+      "deleted": false  // Optional, marks item as deleted
     }
   ]
 }
@@ -260,14 +280,18 @@ Upload local costs to backend
 ```
 
 ### GET /sync
-Download all user costs from backend
+Download costs from backend (optionally since last sync)
 ```javascript
+// Request (optional query param)
+// ?since=1234567890000
+
 // Response
 {
   "costs": [
     { "id": "...", "title": "...", ... }
   ]
 }
+// Note: Deleted items are filtered out on server
 ```
 
 **Auth:** Both endpoints require Cognito JWT in Authorization header
@@ -281,21 +305,32 @@ Download all user costs from backend
 - Display: absolute value with color (red for negative, green for positive)
 
 ### Date Filtering
-- Date picker at top of costs page
+- Date picker at top of costs page with prev/next day navigation buttons
 - Filters costs by selected day (00:00:00 to 23:59:59)
 - Uses timestamp comparison: `cost.timestamp >= startOfDay && cost.timestamp <= endOfDay`
+- Arrow buttons navigate to previous/next day
+- Default date set to today on page load
 
 ### Offline-First Sync
 1. User performs CRUD → saved to IndexedDB + added to syncQueue
-2. When online → syncQueue operations sent to backend via POST /sync
-3. Backend data fetched via GET /sync
-4. Local and remote data merged (last write wins by timestamp)
-5. syncQueue cleared on successful sync
+2. When online → automatic sync triggered after 100ms delay
+3. Sync process:
+   - Push: Local costs sent to backend via POST /sync
+   - Clear: syncQueue cleared after successful push
+   - Delete: Items marked as deleted removed from IndexedDB
+   - Pull: Server data fetched via GET /sync
+   - Merge: Server data merged into local IndexedDB
+4. Sync status events dispatched: 'syncing', 'synced', 'error'
+5. Manual sync available via sync button in header
+6. Pending sync flag prevents concurrent syncs
+7. Last sync timestamp tracked in syncMeta store
 
 ### Layout Visibility
 - Header and bottom nav **hidden** on auth pages (login, register, confirm, forgot)
 - Header and bottom nav **shown** on app pages (costs, settings)
 - Implemented via CSS: `#app:has(#auth-section) main { padding: 0; max-width: none; }`
+- Install instructions shown on all auth pages (iOS, Android, Desktop)
+- Build date displayed on login page footer
 
 ### Datetime Handling
 - User selects datetime in local timezone
@@ -357,6 +392,25 @@ s3://costsync-website-653268860643/
     └── IBMPlexSans-SemiBold.otf
 ```
 
+## Sync Events
+
+The app dispatches custom events for sync status and data updates:
+
+### costsync:status-change
+```javascript
+window.addEventListener('costsync:status-change', (e) => {
+  console.log(e.detail.status); // 'syncing' | 'synced' | 'error'
+});
+```
+
+### costsync:data-updated
+```javascript
+window.addEventListener('costsync:data-updated', (e) => {
+  console.log(e.detail.source); // 'bidirectional-sync'
+  console.log(e.detail.count);  // Number of items synced
+});
+```
+
 ## Common Tasks
 
 ### Add a new category
@@ -394,3 +448,8 @@ s3://costsync-website-653268860643/
 - **Auth pages hide layout:** Controlled by `#app:has(#auth-section)` CSS selector
 - **Inline editing:** `editingCostId` variable tracks which cost is being edited
 - **Date filter default:** Set to today's date on page load
+- **Scroll restoration:** Disabled via `history.scrollRestoration = 'manual'` to prevent auto-scroll
+- **Sync button:** Shows real-time sync status with visual feedback
+- **Soft delete:** Items marked as `deleted: true` are removed after successful sync
+- **Concurrent sync prevention:** `syncInProgress` and `syncPending` flags prevent race conditions
+- **User email storage:** Email stored in localStorage on login for display in settings
