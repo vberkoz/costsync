@@ -1,7 +1,8 @@
-import { add, getAll, remove, update } from './db.js';
+import { add, getAll, remove, update, get } from './db.js';
 import { syncCosts, getCosts } from './api.js';
 
 let syncInProgress = false;
+let syncPending = false;
 
 async function queueOperation(operation, data) {
   const queueItem = {
@@ -12,8 +13,14 @@ async function queueOperation(operation, data) {
     retries: 0
   };
   await add('syncQueue', queueItem);
+  
+  // Trigger sync immediately if online to push changes to server
   if (navigator.onLine) {
-    bidirectionalSync();
+    if (syncInProgress) {
+      syncPending = true;
+    } else {
+      setTimeout(() => bidirectionalSync(), 100);
+    }
   } else {
     registerBackgroundSync();
   }
@@ -36,50 +43,70 @@ async function bidirectionalSync() {
   if (syncInProgress || !navigator.onLine) return;
   
   syncInProgress = true;
+  window.dispatchEvent(new CustomEvent('costsync:status-change', { detail: { status: 'syncing' } }));
   
+  let syncError = false;
   try {
-    // Push local changes
     const localCosts = await getAll('costs');
-    const result = await syncCosts(localCosts);
+    const syncQueue = await getAll('syncQueue');
     
-    // Pull server data
-    const serverCosts = await getCosts();
-    
-    // Merge with conflict resolution
-    const localMap = new Map(localCosts.map(c => [c.id, c]));
-    const merged = [];
-    
-    for (const serverCost of serverCosts.costs || []) {
-      const localCost = localMap.get(serverCost.id);
-      if (localCost) {
-        merged.push(resolveConflict(localCost, serverCost));
-        localMap.delete(serverCost.id);
-      } else {
-        merged.push(serverCost);
+    // Push local changes (including deleted items) if any in queue
+    if (syncQueue.length > 0) {
+      try {
+        await syncCosts(localCosts, []);
+      } catch (error) {
+        console.error('Push failed:', error);
+        throw error;
+      }
+      
+      // Clear sync queue after successful push
+      for (const item of syncQueue) {
+        await remove('syncQueue', item.id);
+      }
+      
+      // Remove deleted items from IndexedDB after successful push
+      const deletedItems = localCosts.filter(c => c.deleted);
+      for (const item of deletedItems) {
+        await remove('costs', item.id);
       }
     }
     
-    // Add remaining local-only items
-    merged.push(...localMap.values());
+    // Pull server data (already filtered, no deleted items)
+    const lastSyncTime = (await get('syncMeta', 'lastSyncTime'))?.value || 0;
+    const serverCosts = await getCosts(lastSyncTime);
     
-    // Update IndexedDB with merged data
-    for (const cost of merged) {
-      await update('costs', cost);
+    // Merge server data with local data
+    for (const cost of serverCosts.costs || []) {
+      if (!cost.deleted) {
+        await update('costs', cost);
+      }
     }
     
-    // Clear sync queue
-    const queue = await getAll('syncQueue');
-    for (const item of queue) {
-      await remove('syncQueue', item.id);
-    }
+    // Update last sync time
+    await update('syncMeta', { id: 'lastSyncTime', value: Date.now() });
     
-    console.log('Bidirectional sync complete');
-    return merged;
+    // Dispatch event to notify UI
+    const event = new CustomEvent('costsync:data-updated', {
+      detail: { source: 'bidirectional-sync', count: serverCosts.costs?.length || 0 }
+    });
+    window.dispatchEvent(event);
+    
+    return serverCosts.costs || [];
   } catch (error) {
+    syncError = true;
     console.error('Sync failed:', error);
     throw error;
   } finally {
     syncInProgress = false;
+    window.dispatchEvent(new CustomEvent('costsync:status-change', { 
+      detail: { status: syncError ? 'error' : 'synced' } 
+    }));
+    
+    // If operations were queued during sync, trigger another sync
+    if (syncPending) {
+      syncPending = false;
+      setTimeout(() => bidirectionalSync(), 100);
+    }
   }
 }
 
