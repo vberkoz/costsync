@@ -3,12 +3,14 @@ export const Layout = (content) => `
     <div class="header-content">
       <h1>CostSync</h1>
       <div class="header-controls">
-        <div id="status" class="online">Online</div>
-        <button id="install-btn" style="display:none;">Install</button>
+        <button id="sync-btn" class="sync-btn synced">
+          <img src="icons/renew.svg" alt="" width="16" height="16">
+          <span>Synced</span>
+        </button>
       </div>
     </div>
   </header>
-  <main>${content}</main>
+  <main><div class="main-content">${content}</div></main>
   <nav id="bottom-nav">
     <button class="nav-item active" data-page="costs">
       <img src="icons/money.svg" alt="Costs" width="24" height="24">
