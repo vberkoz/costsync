@@ -1,14 +1,21 @@
-const CACHE_NAME = 'costsync-v1';
+const CACHE_NAME = 'costsync-v4';
 const ASSETS = [
   '/',
   '/index.html',
-  '/css/styles.css',
-  '/js/app.js',
-  '/js/db.js',
-  '/js/sync.js',
-  '/js/auth.js',
-  '/js/api.js',
-  '/manifest.json'
+  '/dist/styles.css',
+  '/dist/app.js',
+  '/manifest.json',
+  '/icons/add.svg',
+  '/icons/calendar.svg',
+  '/icons/edit.svg',
+  '/icons/money.svg',
+  '/icons/settings.svg',
+  '/icons/trash-can.svg',
+  '/icons/renew.svg',
+  '/icons/cloud--offline.svg',
+  '/fonts/IBMPlexSans-Regular.woff2',
+  '/fonts/IBMPlexSans-Medium.woff2',
+  '/fonts/IBMPlexSans-SemiBold.woff2'
 ];
 
 self.addEventListener('install', (e) => {
