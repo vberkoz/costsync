@@ -22,6 +22,20 @@
   font-display: swap;
 }
 
+:root {
+  --primary: #1a1a1a;
+  --accent: #0f62fe;
+  --background: #f5f5f5;
+  --border: #d0d0d0;
+  --border-light: #e0e0e0;
+  --text: #1a1a1a;
+  --text-secondary: #666;
+  --text-tertiary: #525252;
+  --link: #0f62fe;
+  --income: #24a148;
+  --expense: #da1e28;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -35,6 +49,7 @@ body {
   line-height: 1.5;
   min-height: 100vh;
   overflow-y: scroll;
+  overscroll-behavior: none;
 }
 
 #app {
@@ -44,22 +59,23 @@ body {
 }
 
 header {
-  background: #1a1a1a;
-  color: white;
+  background: white;
+  color: #1a1a1a;
   padding: 0;
+  position: static;
+  z-index: 100;
+  border-bottom: 1px solid #e0e0e0;
 }
 
 .header-content {
-  max-width: 600px;
-  margin: 0 auto;
-  padding: 20px;
+  padding: 12px 20px;
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 
 header h1 {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   margin: 0;
 }
@@ -70,7 +86,7 @@ header h1 {
   align-items: center;
 }
 
-#status {
+#sync-btn {
   padding: 6px 12px;
   border-radius: 4px;
   font-size: 14px;
@@ -78,32 +94,70 @@ header h1 {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: #f5f5f5;
+  border: 1px solid #e0e0e0;
+  color: #1a1a1a;
+  cursor: pointer;
+  transition: all 0.2s;
 }
 
-#status::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
+#sync-btn img {
+  display: block;
 }
 
-#status.online::before {
-  background: #4caf50;
+#sync-btn.syncing img {
+  animation: spin 1s linear infinite;
 }
 
-#status.offline::before {
-  background: #ff9800;
+#sync-btn.syncing {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+#sync-btn.synced {
+  background: rgba(76, 175, 80, 0.1);
+  border-color: rgba(76, 175, 80, 0.3);
+}
+
+#sync-btn.offline {
+  background: rgba(255, 152, 0, 0.1);
+  border-color: rgba(255, 152, 0, 0.3);
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  #sync-btn:not(:disabled):hover {
+    background: #e0e0e0;
+  }
+  
+  #sync-btn.synced:not(:disabled):hover {
+    background: rgba(76, 175, 80, 0.1);
+  }
+}
+
+#sync-btn:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 main {
   flex: 1;
-  padding: 20px 20px 80px;
-  max-width: 600px;
   width: 100%;
-  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 73px;
+  overscroll-behavior: none;
+}
+
+.main-content {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
 }
 
 #app:has(#auth-section) main {
@@ -113,24 +167,23 @@ main {
 
 #auth-section {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   min-height: 100vh;
   padding: 20px;
+  padding-top: 80px;
+  background: white;
 }
 
 .auth-container {
-  background: white;
-  padding: 48px;
-  border-radius: 0;
-  border: none;
+  padding: 32px;
   max-width: 480px;
   width: 100%;
 }
 
 .auth-container h2 {
-  font-size: 32px;
-  font-weight: 400;
+  font-size: 24px;
+  font-weight: 600;
   margin-bottom: 8px;
   color: #1a1a1a;
 }
@@ -142,12 +195,12 @@ main {
 }
 
 .auth-subtitle a {
-  color: #0f62fe;
-  text-decoration: none;
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 .auth-subtitle a:hover {
-  text-decoration: underline;
+  opacity: 0.7;
 }
 
 .auth-container form {
@@ -158,7 +211,7 @@ main {
 
 .auth-container input {
   padding: 12px 16px;
-  border: 1px solid #d0d0d0;
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 14px;
   background: white;
@@ -167,62 +220,84 @@ main {
 
 .auth-container input:focus {
   outline: none;
-  border-color: #1a1a1a;
+  border-color: var(--primary);
+}
+
+.install-instructions {
+  margin-top: 48px;
+  padding-top: 32px;
+  border-top: 1px solid #e0e0e0;
+  font-size: 14px;
+  color: #666;
+}
+
+.install-instructions h3 {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1a1a1a;
+  margin-bottom: 12px;
+}
+
+.install-instructions p {
+  margin-bottom: 8px;
+  line-height: 1.6;
+}
+
+.install-instructions strong {
+  color: #1a1a1a;
+  font-weight: 500;
 }
 
 #costs-section {
   display: flex;
   flex-direction: column;
-  gap: 20px;
 }
 
-.costs-header {
+.costs-toolbar {
+  background: #f5f5f5;
+  border-bottom: 1px solid #e0e0e0;
+  position: static;
+}
+
+.costs-toolbar-content {
+  padding: 12px 20px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
+  gap: 8px;
 }
 
-.costs-header h2 {
-  font-size: 24px;
-  font-weight: 600;
-  margin: 0;
+.costs-toolbar-content #add-cost-btn {
+  margin-left: auto;
 }
 
 #date-filter {
-  padding: 12px 40px 12px 16px;
-  border: 1px solid #d0d0d0;
+  height: 44px;
+  padding: 0 16px;
+  border: none;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: 15px;
   background: white;
   font-family: 'IBM Plex Sans', sans-serif;
   font-weight: 500;
-  appearance: none;
-  background-image: url("../icons/calendar.svg");
-  background-repeat: no-repeat;
-  background-position: right 16px center;
-  background-size: 20px 20px;
+  color: #1a1a1a;
+  text-align: center;
   cursor: pointer;
-  position: relative;
+  width: auto;
 }
 
 #date-filter::-webkit-calendar-picker-indicator {
-  opacity: 0;
-  cursor: pointer;
-  width: 20px;
-  height: 20px;
-  position: absolute;
-  right: 16px;
+  display: none;
 }
 
 #date-filter:focus {
-  outline: none;
-  border-color: #1a1a1a;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .btn-primary {
-  padding: 12px 24px;
-  background: #1a1a1a;
+  height: 44px;
+  padding: 0 20px;
+  background: var(--accent);
   color: white;
   border: none;
   border-radius: 8px;
@@ -231,11 +306,11 @@ main {
   cursor: pointer;
   font-family: 'IBM Plex Sans', sans-serif;
   display: inline-flex;
-  flex-direction: row;
   align-items: center;
   justify-content: center;
   gap: 8px;
   white-space: nowrap;
+  transition: all 0.2s;
 }
 
 .btn-primary img {
@@ -243,8 +318,17 @@ main {
   filter: brightness(0) invert(1);
 }
 
-.btn-primary:hover {
-  background: #000;
+@media (hover: hover) {
+  .btn-primary:hover {
+    background: #0353e9;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(15, 98, 254, 0.3);
+  }
+}
+
+.btn-primary:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 .btn-secondary {
@@ -291,30 +375,33 @@ main {
 
 #cost-form {
   background: white;
-  padding: 24px;
+  padding: 20px;
   border-radius: 8px;
   border: 1px solid #e0e0e0;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  margin-bottom: 16px;
+  margin: 20px;
 }
 
-#cost-form input {
+#cost-form input,
+.cost-edit-form input {
   padding: 12px 16px;
-  border: 1px solid #d0d0d0;
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 14px;
   background: white;
   font-family: 'IBM Plex Sans', sans-serif;
 }
 
-#cost-form input:focus {
+#cost-form input:focus,
+.cost-edit-form input:focus {
   outline: none;
-  border-color: #1a1a1a;
+  border-color: var(--primary);
 }
 
-#cost-form input[type="datetime-local"] {
+#cost-form input[type="datetime-local"],
+.cost-edit-form input[type="datetime-local"] {
   padding: 12px 40px 12px 16px;
   appearance: none;
   background-image: url("../icons/calendar.svg");
@@ -323,9 +410,11 @@ main {
   background-size: 20px 20px;
   cursor: pointer;
   position: relative;
+  color: var(--text);
 }
 
-#cost-form input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+#cost-form input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+.cost-edit-form input[type="datetime-local"]::-webkit-calendar-picker-indicator {
   opacity: 0;
   cursor: pointer;
   width: 100%;
@@ -335,22 +424,25 @@ main {
   top: 0;
 }
 
-#cost-form select {
+#cost-form select,
+.cost-edit-form select {
   padding: 12px 40px 12px 16px;
-  border: 1px solid #d0d0d0;
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 14px;
   background: white;
   font-family: 'IBM Plex Sans', sans-serif;
+  color: var(--text);
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg width='12' height='8' viewBox='0 0 12 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L6 6L11 1' stroke='%231a1a1a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 16px center;
 }
 
-#cost-form select:focus {
+#cost-form select:focus,
+.cost-edit-form select:focus {
   outline: none;
-  border-color: #1a1a1a;
+  border-color: var(--primary);
 }
 
 .checkbox-label {
@@ -386,6 +478,8 @@ main {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 20px;
+  margin: 0;
 }
 
 #costs-list li {
@@ -439,48 +533,38 @@ main {
 }
 
 .btn-icon {
-  background: transparent;
+  background: white;
   border: none;
   cursor: pointer;
-  padding: 6px;
-  color: #525252;
-  transition: opacity 0.1s;
+  padding: 0;
+  color: #666;
+  transition: all 0.2s;
   line-height: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.btn-icon img {
-  display: block;
-  opacity: 0.6;
-  transition: opacity 0.1s;
-}
-
-.btn-icon:hover img {
-  opacity: 1;
-}
-
-#install-btn {
-  padding: 12px 24px;
-  background: rgba(255, 255, 255, 0.1);
-  color: white;
-  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  font-family: 'IBM Plex Sans', sans-serif;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+
+@media (hover: hover) {
+  .btn-icon:hover {
+    color: #1a1a1a;
+    background: #f5f5f5;
+  }
 }
 
 #bottom-nav {
+  background: white;
+  border-top: 1px solid #e0e0e0;
+  display: flex;
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  background: white;
-  border-top: 1px solid #e0e0e0;
-  display: flex;
+  z-index: 200;
 }
 
 .nav-item {
@@ -502,21 +586,23 @@ main {
 .nav-item img {
   display: block;
   opacity: 0.6;
+  filter: grayscale(1);
 }
 
 .nav-item.active img {
   opacity: 1;
+  filter: grayscale(0) brightness(0) saturate(100%) invert(32%) sepia(98%) saturate(2618%) hue-rotate(213deg) brightness(99%) contrast(98%);
 }
 
 .nav-item.active {
-  color: #1a1a1a;
-  border-bottom-color: #1a1a1a;
+  color: var(--accent);
 }
 
 #settings-section {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  padding: 20px;
 }
 
 .settings-item {
@@ -532,8 +618,6 @@ main {
   font-weight: 500;
   color: #666;
   margin-bottom: 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
 }
 
 .settings-item #user-email {
@@ -542,64 +626,12 @@ main {
 }
 
 
+
 .cost-edit-form {
   display: flex;
   flex-direction: column;
   gap: 12px;
   margin-top: 16px;
   padding-top: 16px;
-  border-top: 1px solid #e0e0e0;
-}
-
-.cost-edit-form input {
-  padding: 12px 16px;
-  border: 1px solid #d0d0d0;
-  border-radius: 8px;
-  font-size: 14px;
-  background: white;
-  font-family: 'IBM Plex Sans', sans-serif;
-}
-
-.cost-edit-form input:focus {
-  outline: none;
-  border-color: #1a1a1a;
-}
-
-.cost-edit-form input[type="datetime-local"] {
-  padding: 12px 40px 12px 16px;
-  appearance: none;
-  background-image: url("../icons/calendar.svg");
-  background-repeat: no-repeat;
-  background-position: right 16px center;
-  background-size: 20px 20px;
-  cursor: pointer;
-  position: relative;
-}
-
-.cost-edit-form input[type="datetime-local"]::-webkit-calendar-picker-indicator {
-  opacity: 0;
-  cursor: pointer;
-  width: 100%;
-  height: 100%;
-  position: absolute;
-  left: 0;
-  top: 0;
-}
-
-.cost-edit-form select {
-  padding: 12px 40px 12px 16px;
-  border: 1px solid #d0d0d0;
-  border-radius: 8px;
-  font-size: 14px;
-  background: white;
-  font-family: 'IBM Plex Sans', sans-serif;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg width='12' height='8' viewBox='0 0 12 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L6 6L11 1' stroke='%231a1a1a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 16px center;
-}
-
-.cost-edit-form select:focus {
-  outline: none;
-  border-color: #1a1a1a;
+  border-top: 1px solid var(--border-light);
 }
