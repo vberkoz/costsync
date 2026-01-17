@@ -55,7 +55,8 @@ async function signIn(email, password) {
     currentUser = email;
     localStorage.setItem('idToken', idToken);
     localStorage.setItem('refreshToken', data.AuthenticationResult.RefreshToken);
-    return { success: true };
+    localStorage.setItem('userEmail', email);
+    return { success: true, email };
   }
   
   return { success: false, error: data.message };
@@ -66,6 +67,7 @@ async function signOut() {
   idToken = null;
   localStorage.removeItem('idToken');
   localStorage.removeItem('refreshToken');
+  localStorage.removeItem('userEmail');
 }
 
 async function confirmSignUp(email, code) {
@@ -89,8 +91,48 @@ async function confirmSignUp(email, code) {
   return data.__type ? { success: false, error: data.message } : { success: true };
 }
 
+async function refreshSession() {
+  const refreshToken = localStorage.getItem('refreshToken');
+  if (!refreshToken) return { success: false };
+  
+  const url = `https://cognito-idp.${CONFIG.region}.amazonaws.com/`;
+  const body = {
+    AuthFlow: 'REFRESH_TOKEN_AUTH',
+    ClientId: CONFIG.clientId,
+    AuthParameters: {
+      REFRESH_TOKEN: refreshToken
+    }
+  };
+  
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-amz-json-1.1',
+      'X-Amz-Target': 'AWSCognitoIdentityProviderService.InitiateAuth'
+    },
+    body: JSON.stringify(body)
+  });
+  
+  const data = await response.json();
+  
+  if (data.AuthenticationResult) {
+    idToken = data.AuthenticationResult.IdToken;
+    // Note: localStorage used for offline-first PWA. Ensure CSP headers prevent XSS.
+    localStorage.setItem('idToken', idToken);
+    return { success: true };
+  }
+  
+  // Refresh token expired or invalid, clear auth
+  await signOut();
+  return { success: false };
+}
+
 function getToken() {
   return idToken || localStorage.getItem('idToken');
+}
+
+function getCurrentUser() {
+  return currentUser || localStorage.getItem('userEmail');
 }
 
 function isAuthenticated() {
@@ -100,6 +142,7 @@ function isAuthenticated() {
 function init(config) {
   Object.assign(CONFIG, config);
   idToken = localStorage.getItem('idToken');
+  currentUser = localStorage.getItem('userEmail');
 }
 
-export { init, signUp, signIn, signOut, getToken, isAuthenticated, confirmSignUp };
+export { init, signUp, signIn, signOut, getToken, getCurrentUser, isAuthenticated, confirmSignUp, refreshSession };
