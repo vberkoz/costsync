@@ -1,17 +1,11 @@
 {
-  "name": "scripts",
+  "name": "@costsync/migration",
   "version": "1.0.0",
-  "description": "",
-  "main": "update-amounts.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
+  "private": true,
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "^3.970.0",
-    "@aws-sdk/lib-dynamodb": "^3.970.0"
+    "@aws-sdk/client-dynamodb": "^3.0.0",
+    "@aws-sdk/lib-dynamodb": "^3.0.0",
+    "@aws-sdk/credential-provider-ini": "^3.0.0"
   }
 }
