@@ -3,7 +3,7 @@ export const CostItem = (cost, isEditing = false) => {
   const dateStr = date.toLocaleDateString();
   const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const amountClass = cost.amount >= 0 ? 'positive' : 'negative';
-  const amountDisplay = cost.amount >= 0 ? `$${cost.amount}` : `-$${Math.abs(cost.amount)}`;
+  const amountDisplay = cost.amount >= 0 ? `${cost.amount}` : `-${Math.abs(cost.amount)}`;
   const title = cost.title || cost.description || 'Untitled';
   const datetimeValue = new Date(cost.timestamp).toISOString().slice(0, 16);
   const absAmount = Math.abs(cost.amount);
