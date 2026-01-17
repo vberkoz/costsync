@@ -1,5 +1,5 @@
 const DB_NAME = 'costsync';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let db;
 
@@ -24,6 +24,10 @@ function openDB() {
       if (!db.objectStoreNames.contains('syncQueue')) {
         db.createObjectStore('syncQueue', { keyPath: 'id' });
       }
+      
+      if (!db.objectStoreNames.contains('syncMeta')) {
+        db.createObjectStore('syncMeta', { keyPath: 'id' });
+      }
     };
   });
 }
@@ -43,6 +47,7 @@ async function getAll(storeName) {
   const store = tx.objectStore(storeName);
   return new Promise((resolve, reject) => {
     const request = store.getAll();
+    // Note: Data from IndexedDB should be sanitized before rendering in DOM
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -68,4 +73,15 @@ async function remove(storeName, id) {
   });
 }
 
-export { openDB, add, getAll, update, remove };
+async function get(storeName, id) {
+  const tx = db.transaction(storeName, 'readonly');
+  const store = tx.objectStore(storeName);
+  return new Promise((resolve, reject) => {
+    const request = store.get(id);
+    // Note: Data from IndexedDB should be sanitized before rendering in DOM
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export { openDB, add, getAll, get, update, remove };
