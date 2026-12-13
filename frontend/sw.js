@@ -12,10 +12,7 @@ const ASSETS = [
   '/icons/settings.svg',
   '/icons/trash-can.svg',
   '/icons/renew.svg',
-  '/icons/cloud--offline.svg',
-  '/fonts/IBMPlexSans-Regular.woff2',
-  '/fonts/IBMPlexSans-Medium.woff2',
-  '/fonts/IBMPlexSans-SemiBold.woff2'
+  '/icons/cloud--offline.svg'
 ];
 
 self.addEventListener('install', (e) => {

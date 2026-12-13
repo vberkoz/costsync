@@ -7,6 +7,7 @@ const CONFIG = {
 
 async function request(endpoint, options = {}) {
   const token = getToken();
+  console.log('[API] Request:', endpoint, 'Token:', !!token);
   
   const config = {
     ...options,
@@ -21,6 +22,7 @@ async function request(endpoint, options = {}) {
   
   try {
     const response = await fetch(url, config);
+    console.log('[API] Response:', response.status);
     
     // If unauthorized, try to refresh token
     if (response.status === 401) {
@@ -29,24 +31,36 @@ async function request(endpoint, options = {}) {
         // Retry request with new token
         config.headers.Authorization = auth.getToken();
         const retryResponse = await fetch(url, config);
+        if (retryResponse.status === 401) {
+          auth.signOut();
+          window.location.reload();
+          throw new Error('Session expired');
+        }
         if (!retryResponse.ok) {
           throw new Error(`HTTP ${retryResponse.status}: ${retryResponse.statusText}`);
         }
         return await retryResponse.json();
       } else {
-        // Refresh failed, redirect to login
+        auth.signOut();
         window.location.reload();
         throw new Error('Session expired');
       }
     }
     
     if (!response.ok) {
+      const errorText = await response.text();
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
     
-    return await response.json();
+    const data = await response.json();
+    console.log('[API] Data:', data);
+    return data;
   } catch (error) {
-    console.error('API request failed:', error);
+    // If fetch fails due to CORS/network (likely 401 without CORS headers), sign out
+    if (error.message === 'Failed to fetch') {
+      auth.signOut();
+      window.location.reload();
+    }
     throw error;
   }
 }
@@ -59,10 +73,8 @@ async function syncCosts(costs) {
 }
 
 async function getCosts(lastSyncTime = 0) {
-  const sixMonthsAgo = Date.now() - (6 * 30 * 24 * 60 * 60 * 1000);
   const params = new URLSearchParams({
-    since: lastSyncTime.toString(),
-    from: sixMonthsAgo.toString()
+    since: lastSyncTime.toString()
   });
   return request(`/sync?${params.toString()}`, {
     method: 'GET'

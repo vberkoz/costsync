@@ -10,7 +10,6 @@ const docClient = DynamoDBDocumentClient.from(client);
 
 const SOURCE_TABLE = 'fintime';
 const TARGET_TABLE = 'costsync-costs';
-const MAX_ITEMS = 100;
 const TARGET_USER_ID = '24481468-a021-70cf-2492-4c9a5d0bd82e';
 
 const categoryMap = {
@@ -79,15 +78,11 @@ async function migrateData() {
   
   console.log(`Found ${allItems.length} valid items.`);
   
-  // Step 3: Sort and take most recent
-  allItems.sort((a, b) => b.timestamp - a.timestamp);
-  const itemsToMigrate = allItems.slice(0, MAX_ITEMS);
-  
-  console.log(`\nStep 3: Migrating ${itemsToMigrate.length} most recent items...`);
+  console.log(`\nStep 3: Migrating all ${allItems.length} items...`);
   
   let migratedCount = 0;
   
-  for (const { item, timestamp } of itemsToMigrate) {
+  for (const { item, timestamp } of allItems) {
     const skParts = item.SK.split('#');
     const id = item.data.activityId || skParts[2];
     const amount = parseFloat(item.data.fundsAmount);
@@ -112,7 +107,7 @@ async function migrateData() {
     
     migratedCount++;
     if (migratedCount % 10 === 0) {
-      console.log(`Migrated ${migratedCount}/${itemsToMigrate.length}...`);
+      console.log(`Migrated ${migratedCount}/${allItems.length}...`);
     }
   }
   

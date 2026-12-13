@@ -34,7 +34,7 @@ async function registerBackgroundSync() {
         await registration.sync.register('sync-costs');
       }
     } catch (error) {
-      console.error('Background sync registration failed:', error);
+      registerBackgroundSync();
     }
   }
 }
@@ -47,17 +47,26 @@ async function bidirectionalSync() {
   
   let syncError = false;
   try {
-    const localCosts = await getAll('costs');
     const syncQueue = await getAll('syncQueue');
+    console.log('[Sync] Queue length:', syncQueue.length);
     
-    // Push local changes (including deleted items) if any in queue
+    // Pull server data BEFORE pushing to get latest changes
+    const lastSyncTime = (await get('syncMeta', 'lastSyncTime'))?.value || 0;
+    console.log('[Sync] Last sync time:', lastSyncTime, new Date(lastSyncTime));
+    const serverCosts = await getCosts(lastSyncTime);
+    console.log('[Sync] Received', serverCosts.costs?.length, 'costs from server');
+    
+    // Push only changed items if any in queue
     if (syncQueue.length > 0) {
-      try {
-        await syncCosts(localCosts, []);
-      } catch (error) {
-        console.error('Push failed:', error);
-        throw error;
-      }
+      const changedIds = new Set(syncQueue.map(q => q.data.id));
+      const localCosts = await getAll('costs');
+      const costsToSync = localCosts.filter(c => changedIds.has(c.id));
+      
+      // Update version to current time before syncing to ensure server accepts them
+      costsToSync.forEach(c => c.version = Date.now());
+      
+      const result = await syncCosts(costsToSync);
+      console.log('[Sync] Pushed', costsToSync.length, 'costs');
       
       // Clear sync queue after successful push
       for (const item of syncQueue) {
@@ -65,20 +74,45 @@ async function bidirectionalSync() {
       }
       
       // Remove deleted items from IndexedDB after successful push
-      const deletedItems = localCosts.filter(c => c.deleted);
+      const deletedItems = costsToSync.filter(c => c.deleted);
       for (const item of deletedItems) {
         await remove('costs', item.id);
       }
     }
     
-    // Pull server data (already filtered, no deleted items)
-    const lastSyncTime = (await get('syncMeta', 'lastSyncTime'))?.value || 0;
-    const serverCosts = await getCosts(lastSyncTime);
-    
-    // Merge server data with local data
+    // Merge server data
     for (const cost of serverCosts.costs || []) {
-      if (!cost.deleted) {
-        await update('costs', cost);
+      const localCost = await get('costs', cost.id);
+      console.log('[Sync] Processing cost:', cost.id, 'deleted:', cost.deleted, 'local exists:', !!localCost, 'isSettings:', cost.isSettings);
+      if (cost.deleted) {
+        // Remove deleted items from local
+        if (localCost) {
+          console.log('[Sync] Removing deleted cost:', cost.id);
+          await remove('costs', cost.id);
+        }
+      } else {
+        // Only update if server version is newer or local doesn't exist
+        if (!localCost || cost.version > localCost.version) {
+          await update('costs', cost);
+          if (cost.isSettings) {
+            console.log('[Sync] Settings updated from server:', cost);
+            window.dispatchEvent(new CustomEvent('costsync:settings-updated', { detail: cost }));
+          }
+        }
+      }
+    }
+    
+    // Remove any local costs that are deleted on server but not in response
+    const localCosts = await getAll('costs');
+    console.log('[Sync] Local costs count:', localCosts.length);
+    const serverCostIds = new Set((serverCosts.costs || []).filter(c => !c.deleted).map(c => c.id));
+    const deletedServerIds = new Set((serverCosts.costs || []).filter(c => c.deleted).map(c => c.id));
+    console.log('[Sync] Deleted server IDs:', Array.from(deletedServerIds));
+    
+    for (const localCost of localCosts) {
+      if (deletedServerIds.has(localCost.id)) {
+        console.log('[Sync] Removing local cost that is deleted on server:', localCost.id);
+        await remove('costs', localCost.id);
       }
     }
     
@@ -94,7 +128,7 @@ async function bidirectionalSync() {
     return serverCosts.costs || [];
   } catch (error) {
     syncError = true;
-    console.error('Sync failed:', error);
+    console.error('[Sync] Error:', error);
     throw error;
   } finally {
     syncInProgress = false;
